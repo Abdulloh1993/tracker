@@ -59,6 +59,17 @@ label{font-size:13px;color:var(--hint)}
 .dayhead .d{text-align:center;font-weight:600}
 h3{font-size:14px;color:var(--hint);margin:12px 4px 6px;text-transform:uppercase;letter-spacing:.04em}
 .li{padding:6px 0;border-bottom:1px solid var(--sec)}.li:last-child{border:0}
+.cal{background:var(--bg);border-radius:12px;padding:8px;margin-bottom:10px}
+.cal .wd,.cal .gr{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;text-align:center}
+.cal .wd span{font-size:11px;color:var(--hint);padding:4px 0}
+.cal .c{aspect-ratio:1/1.05;border:0;background:none;color:var(--tx);border-radius:10px;font-size:15px;padding:3px 0 0;position:relative}
+.cal .c.o{color:var(--hint);opacity:.45}
+.cal .c.t{outline:2px solid var(--btn);outline-offset:-2px}
+.cal .c.s{background:var(--btn);color:var(--btx)}
+.cal .dots{display:flex;gap:2px;justify-content:center;margin-top:2px;height:6px}
+.cal .dots i{width:6px;height:6px;border-radius:50%;background:var(--warn)}
+.cal .dots i.g{background:var(--ok)}.cal .dots i.r{background:var(--bad)}
+.cal .s .dots i{outline:1px solid rgba(255,255,255,.7)}
 .hist{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px}
 .hist div{flex:none;width:44px;text-align:center;background:var(--bg);border-radius:10px;padding:6px 0;font-size:11px;color:var(--hint)}
 .hist b{display:block;font-size:16px;color:var(--tx)}
@@ -70,6 +81,7 @@ h3{font-size:14px;color:var(--hint);margin:12px 4px 6px;text-transform:uppercase
 <button class="fab" id="fab">+</button>
 <nav>
   <button data-t="board"><b>📋</b>Дела</button>
+  <button data-t="cal"><b>📅</b>Календарь</button>
   <button data-t="goals"><b>🎯</b>Цели</button>
   <button data-t="report"><b>📊</b>Отчёт</button>
 </nav>
@@ -129,10 +141,10 @@ const haptic=()=>{try{tg.HapticFeedback.impactOccurred('light')}catch(e){}};
 function render(){
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===tab));
   $('#fab').style.display=tab==='report'?'none':'block';
-  ({board:rBoard,goals:rGoals,report:rReport})[tab]();
+  ({board:rBoard,cal:rCal,goals:rGoals,report:rReport})[tab]();
 }
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{tab=b.dataset.t;haptic();render();scrollTo(0,0)});
-$('#fab').onclick=()=>tab==='goals'?goalForm():taskForm();
+$('#fab').onclick=()=>tab==='goals'?goalForm():taskForm(null,tab==='cal'?calSel:'');
 
 /* ---------- табло дел ---------- */
 function goalName(id){const g=S.goals.find(g=>g.id===id);return g?g.title:''}
@@ -170,8 +182,8 @@ function toggleTask(id){
   if(x.status==='done'){x.status='todo';x.doneAt=null}else{x.status='done';x.doneAt=today();x.doneTime=new Date().toTimeString().slice(0,5)}
   haptic();save();render();
 }
-function taskForm(id){
-  const x=id?S.tasks.find(t=>t.id===id):{title:'',status:'todo',due:'',goal:'',note:''};
+function taskForm(id,preset){
+  const x=id?S.tasks.find(t=>t.id===id):{title:'',status:'todo',due:preset||'',goal:'',note:''};
   modal(`<h2>${id?'Дело':'Новое дело'}</h2>
    <label>Что сделать</label><input id="f-t" value="${esc(x.title)}" placeholder="Например: заказать фурнитуру">
    <label>Срок</label><input id="f-d" type="date" value="${x.due||''}">
@@ -190,10 +202,40 @@ function taskForm(id){
     if(st!=='done')o.doneAt=null;
     Object.assign(o,{title,due:$('#f-d').value,status:st,goal:$('#f-g').value,note:$('#f-n').value.trim()});
     if(!id)S.tasks.push(o);
-    save();close();flt=st;render();
+    save();close();if(tab!=='cal')flt=st;render();
   };
   if(id)$('#rm').onclick=()=>{if(confirm('Удалить дело?')){S.tasks=S.tasks.filter(t=>t.id!==id);save();close();render()}};
   $('#no').onclick=close;
+}
+
+/* ---------- календарь ---------- */
+let calSel=today(),calY=new Date().getFullYear(),calM=new Date().getMonth();
+const MONN=['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
+function rCal(){
+  $('#ttl').textContent='Календарь';$('#sub').textContent='Ваш план дел по дням';
+  const t=today(),first=new Date(calY,calM,1),off=(first.getDay()+6)%7,start=new Date(calY,calM,1-off);
+  let cells='';
+  for(let i=0;i<42;i++){
+    const d=new Date(start);d.setDate(start.getDate()+i);const k=dkey(d);
+    const pend=S.tasks.filter(x=>x.due===k&&x.status!=='done'),dn=S.tasks.filter(x=>x.doneAt===k);
+    let dots='';
+    pend.slice(0,3).forEach(()=>dots+=`<i class="${k<t?'r':''}"></i>`);
+    if(pend.length<3&&dn.length)dots+='<i class="g"></i>';
+    cells+=`<button class="c ${d.getMonth()!==calM?'o':''} ${k===t?'t':''} ${k===calSel?'s':''}" data-k="${k}">${d.getDate()}<div class="dots">${dots}</div></button>`;
+  }
+  const sel=S.tasks.filter(x=>(x.due===calSel&&x.status!=='done')||x.doneAt===calSel);
+  $('#app').innerHTML=
+   `<div class="dayhead"><button id="cp">‹</button><div class="d">${MONN[calM]} ${calY}</div><button id="cn">›</button></div>
+    <div class="cal"><div class="wd">${['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map(w=>`<span>${w}</span>`).join('')}</div><div class="gr">${cells}</div></div>
+    <h3>${calSel===t?'Сегодня · ':''}${fmt(calSel)}</h3>
+    ${sel.length?sel.map(taskCard).join(''):'<div class="empty" style="padding:14px">На этот день дел нет</div>'}
+    <button class="btn ghost" id="addd">+ Дело на этот день</button>`;
+  $('#cp').onclick=()=>{calM--;if(calM<0){calM=11;calY--}render()};
+  $('#cn').onclick=()=>{calM++;if(calM>11){calM=0;calY++}render()};
+  document.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{calSel=b.dataset.k;const d=new Date(calSel+'T12:00:00');calY=d.getFullYear();calM=d.getMonth();render()});
+  document.querySelectorAll('[data-chk]').forEach(b=>b.onclick=e=>{e.stopPropagation();toggleTask(b.dataset.chk)});
+  document.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>taskForm(b.dataset.open));
+  $('#addd').onclick=()=>taskForm(null,calSel);
 }
 
 /* ---------- цели ---------- */
