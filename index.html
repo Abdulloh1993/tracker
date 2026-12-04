@@ -123,24 +123,37 @@ const fmt=k=>{const d=new Date(k+'T12:00:00');return d.getDate()+' '+MON[d.getMo
 let S={tasks:[],goals:[],notes:{},habits:[],pomo:{}};
 const CS=tg&&tg.CloudStorage&&tg.platform&&tg.platform!=='unknown'?tg.CloudStorage:null;
 const cs={
-  get:k=>new Promise(r=>CS.getItem(k,(e,v)=>r(e?null:v))),
+  /* ошибка чтения отличаем от «пусто»: ошибка = {err:1} */
+  get:k=>new Promise(r=>{let done=0;const t=setTimeout(()=>{if(!done){done=1;r({err:1})}},8000);
+    try{CS.getItem(k,(e,v)=>{if(done)return;done=1;clearTimeout(t);r(e?{err:1}:(v||''))})}catch(x){if(!done){done=1;r({err:1})}}}),
   set:(k,v)=>new Promise(r=>CS.setItem(k,v,(e,ok)=>r(!e))),
   del:ks=>new Promise(r=>CS.removeItems(ks,()=>r()))
 };
+let loadFailed=false,cloudN=0;
+const parseS=s=>{try{const o=JSON.parse(s);return o&&typeof o==='object'?o:null}catch(e){return null}};
 async function load(){
-  try{
-    if(CS){
-      const n=parseInt(await cs.get('n')||'0');
-      let s='';for(let i=0;i<n;i++)s+=(await cs.get('d'+i))||'';
-      if(s)S=Object.assign(S,JSON.parse(s));
-      else{const l=LS.get('tracker');if(l)S=Object.assign(S,JSON.parse(l));}
-    }else{const l=LS.get('tracker');if(l)S=Object.assign(S,JSON.parse(l));}
-  }catch(e){}
+  const local=parseS(LS.get('tracker')||'');
+  let cloud=null,err=false;
+  if(CS){
+    const nv=await cs.get('n');
+    if(nv&&nv.err)err=true;
+    else{
+      const n=parseInt(nv||'0')||0;cloudN=n;let s='';
+      for(let i=0;i<n&&!err;i++){const p=await cs.get('d'+i);if(p&&p.err||p==='')err=true;else s+=p}
+      if(!err&&n>0){cloud=parseS(s);if(!cloud)err=true}
+    }
+  }
+  const pick=(cloud&&local)?((local._ts||0)>(cloud._ts||0)?local:cloud):(cloud||local);
+  if(pick)S=Object.assign(S,pick);
+  /* облако не прочиталось и копии в памяти нет: ничего не пишем, чтобы не затереть данные */
+  loadFailed=!!(CS&&err&&!local);
 }
 let saving=false,again=false,prevN=0;
 async function save(){
+  S._ts=Date.now();
   LS.set('tracker',JSON.stringify(S));
   if(!CS)return;
+  if(loadFailed){toast('Облако не отвечает: дела не записаны. Закройте и откройте трекер заново.',1);return}
   if(saving){again=true;return}
   saving=true;
   try{
@@ -584,8 +597,14 @@ function modal(h){$('#mod').innerHTML=`<div class="modal"><div class="sheet">${h
 function close(){$('#mod').innerHTML=''}
 
 load().then(async()=>{
-  if(CS){try{if(window._nkNew)await cs.set('nk',window._nkNew);else if(!NK){const v=await cs.get('nk');if(v){NK=v;LS.set('nk',v)}}}catch(e){}}
+  if(CS){try{if(window._nkNew)await cs.set('nk',window._nkNew);else if(!NK){const v=await cs.get('nk');if(typeof v==='string'&&v){NK=v;LS.set('nk',v)}}}catch(e){}}
   render();
+  /* если облако не ответило, пробуем ещё несколько раз */
+  for(let i=0;i<5&&loadFailed;i++){
+    toast('Загружаю дела из облака…');await new Promise(r=>setTimeout(r,3000));
+    await load();if(!loadFailed){render();toast('Дела загружены')}
+  }
+  if(loadFailed)toast('Не удалось загрузить дела. Ничего не потеряно: закройте и откройте трекер.',1);
 });
 </script>
 </body>
