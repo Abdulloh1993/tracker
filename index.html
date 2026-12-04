@@ -72,18 +72,33 @@ h3{font-size:14px;color:var(--hint);margin:12px 4px 6px;text-transform:uppercase
 .cal .dots i{width:6px;height:6px;border-radius:50%;background:var(--warn)}
 .cal .dots i.g{background:var(--ok)}.cal .dots i.r{background:var(--bad)}
 .cal .s .dots i{outline:1px solid rgba(255,255,255,.7)}
+.hd{display:flex;gap:5px;margin:8px 0 0 36px}
+.hd i{width:22px;height:8px;border-radius:4px;background:var(--sec)}.hd i.g{background:var(--ok)}
+#hb{position:absolute;right:10px;top:8px;display:flex;gap:4px}
+#hb .mini{margin:0;font-size:16px;padding:6px 10px}
+header{position:sticky}
+.tm{font-size:64px;font-weight:300;text-align:center;margin:8px 0;font-variant-numeric:tabular-nums}
+.chips{display:flex;gap:6px;justify-content:center;margin-bottom:10px}
+.chips button{border:0;background:var(--sec);color:var(--tx);border-radius:18px;padding:7px 16px;font-size:14px}
+.chips button.on{background:var(--btn);color:var(--btx)}
+.bars{display:flex;align-items:flex-end;gap:3px;height:110px;padding:6px 0}
+.bars div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;font-size:9px;color:var(--hint)}
+.bars i{display:block;width:100%;background:var(--ok);border-radius:3px 3px 0 0;min-height:2px}
+.bars b{font-size:10px;color:var(--tx);font-weight:500}
 .hist{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px}
 .hist div{flex:none;width:44px;text-align:center;background:var(--bg);border-radius:10px;padding:6px 0;font-size:11px;color:var(--hint)}
 .hist b{display:block;font-size:16px;color:var(--tx)}
 </style>
 </head>
 <body>
-<header><h1 id="ttl">Табло дел</h1><div class="sub" id="sub"></div></header>
+<header><h1 id="ttl">Табло дел</h1><div class="sub" id="sub"></div>
+<div id="hb"><button class="mini" id="hp" title="Таймер">⏱</button><button class="mini" id="hh" title="Добавить на экран телефона">📲</button></div></header>
 <main id="app"></main>
 <button class="fab" id="fab">+</button>
 <nav>
   <button data-t="board"><b>📋</b>Дела</button>
   <button data-t="cal"><b>📅</b>Календарь</button>
+  <button data-t="habits"><b>🔥</b>Привычки</button>
   <button data-t="goals"><b>🎯</b>Цели</button>
   <button data-t="report"><b>📊</b>Отчёт</button>
 </nav>
@@ -92,6 +107,7 @@ h3{font-size:14px;color:var(--hint);margin:12px 4px 6px;text-transform:uppercase
 <script>
 const tg=window.Telegram&&Telegram.WebApp;
 if(tg){tg.ready();tg.expand();}
+const LS={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}};
 const $=s=>document.querySelector(s);
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const dkey=d=>{d=d||new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
@@ -102,7 +118,7 @@ const DOW=['воскресенье','понедельник','вторник','�
 const fmt=k=>{const d=new Date(k+'T12:00:00');return d.getDate()+' '+MON[d.getMonth()]+', '+DOW[d.getDay()]};
 
 /* ---------- хранилище: облако Телеграма, запасной вариант — память браузера ---------- */
-let S={tasks:[],goals:[],notes:{}};
+let S={tasks:[],goals:[],notes:{},habits:[],pomo:{}};
 const CS=tg&&tg.CloudStorage&&tg.platform&&tg.platform!=='unknown'?tg.CloudStorage:null;
 const cs={
   get:k=>new Promise(r=>CS.getItem(k,(e,v)=>r(e?null:v))),
@@ -115,13 +131,13 @@ async function load(){
       const n=parseInt(await cs.get('n')||'0');
       let s='';for(let i=0;i<n;i++)s+=(await cs.get('d'+i))||'';
       if(s)S=Object.assign(S,JSON.parse(s));
-      else{const l=localStorage.getItem('tracker');if(l)S=Object.assign(S,JSON.parse(l));}
-    }else{const l=localStorage.getItem('tracker');if(l)S=Object.assign(S,JSON.parse(l));}
+      else{const l=LS.get('tracker');if(l)S=Object.assign(S,JSON.parse(l));}
+    }else{const l=LS.get('tracker');if(l)S=Object.assign(S,JSON.parse(l));}
   }catch(e){}
 }
 let saving=false,again=false,prevN=0;
 async function save(){
-  localStorage.setItem('tracker',JSON.stringify(S));
+  LS.set('tracker',JSON.stringify(S));
   if(!CS)return;
   if(saving){again=true;return}
   saving=true;
@@ -143,10 +159,10 @@ const haptic=()=>{try{tg.HapticFeedback.impactOccurred('light')}catch(e){}};
 function render(){
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===tab));
   $('#fab').style.display=tab==='report'?'none':'block';
-  ({board:rBoard,cal:rCal,goals:rGoals,report:rReport})[tab]();
+  ({board:rBoard,cal:rCal,habits:rHabits,goals:rGoals,report:rReport})[tab]();
 }
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{tab=b.dataset.t;haptic();render();scrollTo(0,0)});
-$('#fab').onclick=()=>tab==='goals'?goalForm():taskForm(null,tab==='cal'?calSel:'');
+$('#fab').onclick=()=>tab==='goals'?goalForm():tab==='habits'?habitForm():taskForm(null,tab==='cal'?calSel:'');
 
 /* ---------- табло дел ---------- */
 function goalName(id){const g=S.goals.find(g=>g.id===id);return g?g.title:''}
@@ -177,26 +193,49 @@ function taskCard(x){
   const dn=x.status==='done';
   return `<div class="card task ${dn?'done-t':''}"><button class="chk ${dn?'done':''}" data-chk="${x.id}">${dn?'✓':''}</button>
    <div class="tt" data-open="${x.id}"><div class="n">${esc(x.title)}</div>
-   <div class="meta">${due}${g}${x.status==='prog'?'<span class="tag">в работе</span>':''}${x.note?esc(x.note.slice(0,60)):''}</div></div></div>`;
+   <div class="meta">${due}${g}${x.repeat?'<span class="tag">🔁</span>':''}${x.subs&&x.subs.length?`<span class="tag">☑ ${x.subs.filter(s=>s.done).length}/${x.subs.length}</span>`:''}${x.status==='prog'?'<span class="tag">в работе</span>':''}${x.note?esc(x.note.slice(0,60)):''}</div></div></div>`;
 }
+function addRep(k,r){const d=new Date(k+'T12:00:00');if(r==='day')d.setDate(d.getDate()+1);else if(r==='week')d.setDate(d.getDate()+7);else d.setMonth(d.getMonth()+1);return dkey(d)}
+function spawnNext(x){
+  let n=addRep(x.due||today(),x.repeat);while(n<today())n=addRep(n,x.repeat);
+  const c=Object.assign({},x,{id:uid(),status:'todo',doneAt:null,doneTime:null,due:n,created:today(),nextId:null,
+    subs:(x.subs||[]).map(s=>Object.assign({},s,{done:false}))});
+  S.tasks.push(c);x.nextId=c.id;remSet(c);
+}
+function unspawn(x){if(!x.nextId)return;const c=S.tasks.find(t=>t.id===x.nextId);
+  if(c&&c.status==='todo'){remCancel(c);S.tasks=S.tasks.filter(t=>t.id!==c.id)}x.nextId=null}
 function toggleTask(id){
   const x=S.tasks.find(t=>t.id===id);if(!x)return;
-  if(x.status==='done'){x.status='todo';x.doneAt=null;remSet(x)}else{x.status='done';x.doneAt=today();x.doneTime=new Date().toTimeString().slice(0,5);remCancel(x)}
+  if(x.status==='done'){x.status='todo';x.doneAt=null;remSet(x);unspawn(x)}
+  else{x.status='done';x.doneAt=today();x.doneTime=new Date().toTimeString().slice(0,5);remCancel(x);
+    if(x.repeat&&!x.nextId){spawnNext(x);toast('🔁 Следующее: '+fmt(x.nextDue||S.tasks[S.tasks.length-1].due).split(',')[0])}}
   haptic();save();render();
 }
 function taskForm(id,preset){
   const x=id?S.tasks.find(t=>t.id===id):{title:'',status:'todo',due:preset||'',goal:'',note:''};
+  let subs=JSON.parse(JSON.stringify(x.subs||[]));
   modal(`<h2>${id?'Дело':'Новое дело'}</h2>
    <label>Что сделать</label><input id="f-t" value="${esc(x.title)}" placeholder="Например: заказать фурнитуру">
    <label>Срок</label><input id="f-d" type="date" value="${x.due||''}">
    <label>Напомнить в (время, нужен срок)</label><input id="f-r" type="time" value="${x.rem||''}">
    <div class="meta" style="margin:-6px 0 10px">Бот пришлёт напоминание сообщением в Телеграм в этот день и час.</div>
+   <label>Повторять</label><select id="f-p"><option value="">Не повторять</option><option value="day">Каждый день</option><option value="week">Каждую неделю</option><option value="month">Каждый месяц</option></select>
+   <label>Подзадачи</label><div id="subs"></div>
+   <div style="display:flex;gap:6px;margin-bottom:12px"><input id="f-ns" placeholder="Новая подзадача" style="margin:0"><button class="mini" id="f-as" type="button" style="margin:0;padding:0 16px">+</button></div>
    <label>Статус</label><select id="f-s"><option value="todo">Сделать</option><option value="prog">В работе</option><option value="done">Готово</option></select>
    <label>Для какой цели</label><select id="f-g"><option value="">— без цели —</option>${S.goals.map(g=>`<option value="${g.id}">${esc(g.title)}</option>`).join('')}</select>
    <label>Заметка</label><textarea id="f-n">${esc(x.note||'')}</textarea>
    <button class="btn" id="ok">Сохранить</button>
    ${id?'<button class="btn del" id="rm">Удалить дело</button>':''}<button class="btn ghost" id="no">Отмена</button>`);
-  $('#f-s').value=x.status;$('#f-g').value=x.goal||'';
+  $('#f-s').value=x.status;$('#f-g').value=x.goal||'';$('#f-p').value=x.repeat||'';
+  const drawSubs=()=>{
+    $('#subs').innerHTML=subs.map((s,i)=>`<div class="step ${s.done?'d':''}"><button class="chk ${s.done?'done':''}" data-si="${i}" type="button">${s.done?'✓':''}</button><span>${esc(s.text)}</span><button class="mini red" data-sd="${i}" type="button">×</button></div>`).join('');
+    document.querySelectorAll('[data-si]').forEach(b=>b.onclick=()=>{subs[b.dataset.si].done=!subs[b.dataset.si].done;drawSubs()});
+    document.querySelectorAll('[data-sd]').forEach(b=>b.onclick=()=>{subs.splice(b.dataset.sd,1);drawSubs()});
+  };
+  drawSubs();
+  const addSub=()=>{const v=$('#f-ns').value.trim();if(!v)return;subs.push({text:v,done:false});$('#f-ns').value='';drawSubs()};
+  $('#f-as').onclick=addSub;$('#f-ns').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();addSub()}};
   if(!id)$('#f-t').focus();
   $('#ok').onclick=()=>{
     const title=$('#f-t').value.trim();if(!title)return $('#f-t').focus();
@@ -206,9 +245,13 @@ function taskForm(id,preset){
     if(st!=='done')o.doneAt=null;
     const rem=$('#f-r').value,due=$('#f-d').value;
     if(rem&&!due)return alert('Чтобы поставить напоминание, укажите срок (дату).');
-    const hadRem=!!o.rem;
-    Object.assign(o,{title,due,rem,status:st,goal:$('#f-g').value,note:$('#f-n').value.trim()});
+    const repeat=$('#f-p').value;
+    if(repeat&&!due)return alert('Чтобы дело повторялось, укажите срок (дату).');
+    const pend=$('#f-ns').value.trim();if(pend)subs.push({text:pend,done:false});
+    const hadRem=!!o.rem,wasDone=o.status==='done';
+    Object.assign(o,{title,due,rem,repeat,subs,status:st,goal:$('#f-g').value,note:$('#f-n').value.trim()});
     if(!id)S.tasks.push(o);
+    if(st==='done'&&!wasDone&&repeat&&!o.nextId)spawnNext(o);
     save();close();if(tab!=='cal')flt=st;render();
     if(rem&&due&&st!=='done')remSet(o);else if(hadRem)remPush({id:o.id,cancel:1});
   };
@@ -218,9 +261,9 @@ function taskForm(id,preset){
 
 /* ---------- напоминание боту (через клавиатурную кнопку Телеграма) ---------- */
 /* ключ канала приходит в адресе кнопки меню бота (?k=...), в коде страницы его нет */
-let NK=localStorage.getItem('nk')||'';
+let NK=LS.get('nk')||'';
 (function(){const k=new URLSearchParams(location.search).get('k');
-  if(k){NK=k;localStorage.setItem('nk',k);try{history.replaceState(null,'',location.pathname)}catch(e){}
+  if(k){NK=k;LS.set('nk',k);try{history.replaceState(null,'',location.pathname)}catch(e){}
     window._nkNew=k}})();
 function toast(m,bad){let t=$('#toast');if(!t){t=document.createElement('div');t.id='toast';document.body.appendChild(t)}
   t.textContent=m;t.className=bad?'bad':'';t.style.opacity=1;clearTimeout(window._tt);window._tt=setTimeout(()=>t.style.opacity=0,3500)}
@@ -260,6 +303,89 @@ function rCal(){
   document.querySelectorAll('[data-chk]').forEach(b=>b.onclick=e=>{e.stopPropagation();toggleTask(b.dataset.chk)});
   document.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>taskForm(b.dataset.open));
   $('#addd').onclick=()=>taskForm(null,calSel);
+}
+
+/* ---------- привычки ---------- */
+function streak(h){let n=0;const d=new Date();if(!h.days.includes(dkey(d)))d.setDate(d.getDate()-1);
+  while(h.days.includes(dkey(d))){n++;d.setDate(d.getDate()-1)}return n}
+function rHabits(){
+  $('#ttl').textContent='Привычки';const t=today();
+  const dn=S.habits.filter(h=>h.days.includes(t)).length;
+  $('#sub').textContent=S.habits.length?`Сегодня: ${dn} из ${S.habits.length}`:'Что делаю регулярно';
+  const last7=[];for(let i=6;i>=0;i--){const d=new Date();d.setDate(d.getDate()-i);last7.push(dkey(d))}
+  $('#app').innerHTML=S.habits.length?S.habits.map(h=>{const on=h.days.includes(t);
+    return `<div class="card"><div class="task"><button class="chk ${on?'done':''}" data-hc="${h.id}">${on?'✓':''}</button>
+    <div class="tt" data-ho="${h.id}"><div class="n">${esc(h.title)}</div><div class="meta">🔥 серия: ${streak(h)} дн. · всего: ${h.days.length}</div></div></div>
+    <div class="hd">${last7.map(k=>`<i class="${h.days.includes(k)?'g':''}"></i>`).join('')}</div></div>`}).join('')
+   :'<div class="empty">Привычек пока нет.<br>Нажмите «+», например: «Снять рилс» или «Ответить на заявки»</div>';
+  document.querySelectorAll('[data-hc]').forEach(b=>b.onclick=()=>{const h=S.habits.find(x=>x.id===b.dataset.hc),t=today();
+    h.days=h.days.includes(t)?h.days.filter(d=>d!==t):h.days.concat(t);haptic();save();render()});
+  document.querySelectorAll('[data-ho]').forEach(b=>b.onclick=()=>habitForm(b.dataset.ho));
+}
+function habitForm(id){
+  const h=id?S.habits.find(x=>x.id===id):{title:''};
+  modal(`<h2>${id?'Привычка':'Новая привычка'}</h2>
+   <label>Что делаю регулярно</label><input id="h-t" value="${esc(h.title)}" placeholder="Например: снять рилс">
+   <button class="btn" id="ok">Сохранить</button>
+   ${id?'<button class="btn del" id="rm">Удалить привычку</button>':''}<button class="btn ghost" id="no">Отмена</button>`);
+  if(!id)$('#h-t').focus();
+  $('#ok').onclick=()=>{const v=$('#h-t').value.trim();if(!v)return $('#h-t').focus();
+    if(id)h.title=v;else S.habits.push({id:uid(),title:v,days:[],created:today()});save();close();render()};
+  if(id)$('#rm').onclick=()=>{if(confirm('Удалить привычку?')){S.habits=S.habits.filter(x=>x.id!==id);save();close();render()}};
+  $('#no').onclick=close;
+}
+
+/* ---------- таймер Pomodoro ---------- */
+const PM={mode:25,left:25*60,run:false,iv:null,end:0};
+const pmFmt=s=>String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');
+function pmTick(){
+  PM.left=Math.max(0,Math.round((PM.end-Date.now())/1000));
+  const el=$('#pmt');if(el)el.textContent=pmFmt(PM.left);
+  if(PM.left<=0){clearInterval(PM.iv);PM.run=false;
+    S.pomo[today()]=(S.pomo[today()]||0)+PM.mode;save();
+    try{tg.HapticFeedback.notificationOccurred('success')}catch(e){}
+    toast('⏱ Готово! +'+PM.mode+' мин фокуса');PM.left=PM.mode*60;if($('#pmt'))pomoView()}
+}
+function pomoView(){
+  const tm=S.pomo[today()]||0;
+  modal(`<h2>⏱ Таймер фокуса</h2>
+   <div class="chips">${[15,25,50].map(m=>`<button data-pm="${m}" class="${PM.mode===m?'on':''}">${m} мин</button>`).join('')}</div>
+   <div class="tm" id="pmt">${pmFmt(PM.left)}</div>
+   <div class="meta" style="text-align:center;margin-bottom:12px">Сегодня в фокусе: ${tm} мин. Таймер идёт, пока трекер открыт.</div>
+   <button class="btn" id="pgo">${PM.run?'Пауза':'Старт'}</button>
+   <button class="btn ghost" id="prs">Сбросить</button><button class="btn ghost" id="no">Закрыть</button>`);
+  document.querySelectorAll('[data-pm]').forEach(b=>b.onclick=()=>{if(PM.run)return toast('Сначала поставьте на паузу или сбросьте');PM.mode=+b.dataset.pm;PM.left=PM.mode*60;pomoView()});
+  $('#pgo').onclick=()=>{if(PM.run){clearInterval(PM.iv);PM.run=false;PM.left=Math.max(0,Math.round((PM.end-Date.now())/1000))}
+    else{PM.run=true;PM.end=Date.now()+PM.left*1000;PM.iv=setInterval(pmTick,500)}pomoView()};
+  $('#prs').onclick=()=>{clearInterval(PM.iv);PM.run=false;PM.left=PM.mode*60;pomoView()};
+  $('#no').onclick=close;
+}
+$('#hp').onclick=pomoView;
+$('#hh').onclick=()=>{
+  if(tg&&tg.addToHomeScreen){try{tg.checkHomeScreenStatus&&tg.checkHomeScreenStatus(s=>{if(s==='added')toast('Трекер уже на экране телефона');else tg.addToHomeScreen()});
+    if(!tg.checkHomeScreenStatus)tg.addToHomeScreen()}catch(e){toast('Не получилось. Обновите Телеграм.',1)}}
+  else toast('Откройте трекер в Телеграме на телефоне и нажмите 📲',1)};
+
+/* ---------- статистика (неделя / месяц) ---------- */
+let repMode='day';
+function segRep(){return `<div class="seg">${[['day','День'],['week','Неделя'],['month','Месяц']].map(([k,n])=>`<button data-rm="${k}" class="${repMode===k?'on':''}">${n}</button>`).join('')}</div>`}
+function bindRep(){document.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{repMode=b.dataset.rm;render()})}
+function rStats(n){
+  $('#ttl').textContent=n===7?'Неделя':'Месяц';$('#sub').textContent='Итоги за последние '+n+' дней';
+  const days=[];for(let i=n-1;i>=0;i--){const d=new Date();d.setDate(d.getDate()-i);days.push(dkey(d))}
+  const done=days.map(k=>S.tasks.filter(t=>t.doneAt===k).length),max=Math.max(1,...done);
+  const total=done.reduce((a,b)=>a+b,0);
+  const hab=days.reduce((a,k)=>a+S.habits.filter(h=>h.days.includes(k)).length,0);
+  const pom=days.reduce((a,k)=>a+(S.pomo[k]||0),0);
+  const late=S.tasks.filter(t=>t.status!=='done'&&t.due&&t.due<today()).length;
+  const set=new Set(days);
+  const gs=S.goals.map(g=>({t:g.title,c:S.tasks.filter(x=>x.goal===g.id&&set.has(x.doneAt)).length+g.steps.filter(s=>set.has(s.doneAt)).length+g.log.filter(l=>set.has(l.date)).length})).sort((a,b)=>b.c-a.c);
+  $('#app').innerHTML=segRep()+
+   `<div class="stats"><div><b style="color:var(--ok)">${total}</b><small>дел сделано</small></div><div><b>${hab}</b><small>отметок привычек</small></div></div>
+    <div class="stats"><div><b>${pom}</b><small>мин в фокусе</small></div><div><b style="color:${late?'var(--bad)':'inherit'}">${late}</b><small>просрочено сейчас</small></div></div>
+    <h3>Дела по дням</h3><div class="card"><div class="bars">${days.map((k,i)=>`<div><b>${done[i]||''}</b><i style="height:${done[i]/max*80}%"></i><span>${n===7?DOW[new Date(k+'T12:00:00').getDay()].slice(0,2):(i%5===0?k.slice(8):'')}</span></div>`).join('')}</div></div>
+    <h3>Что сделано для целей</h3><div class="card">${gs.length?gs.map(g=>`<div class="li">🎯 ${esc(g.t)} <span class="meta">· ${g.c}</span></div>`).join(''):'<span class="meta">Целей пока нет</span>'}</div>`;
+  bindRep();
 }
 
 /* ---------- цели ---------- */
@@ -330,12 +456,13 @@ function dayData(k){
 }
 function rReport(){
   $('#ttl').textContent='Отчёт по дням';$('#sub').textContent='Что сделано, что нет, что по целям';
+  if(repMode!=='day')return rStats(repMode==='week'?7:30);
   const d=dayData(repDay),t=today();
   const hist=[];for(let i=13;i>=0;i--){const dt=new Date();dt.setDate(dt.getDate()-i);const k=dkey(dt);hist.push([k,dayData(k).done.length,dt.getDate()])}
   const prev=document.createElement('div');
   const shift=n=>{const dt=new Date(repDay+'T12:00:00');dt.setDate(dt.getDate()+n);repDay=dkey(dt);render()};
   $('#app').innerHTML=
-   `<div class="hist">${hist.map(([k,c,n])=>`<div data-d="${k}" style="${k===repDay?'outline:2px solid var(--btn)':''}">${n}<b>${c}</b>дел</div>`).join('')}</div>
+   segRep()+`<div class="hist">${hist.map(([k,c,n])=>`<div data-d="${k}" style="${k===repDay?'outline:2px solid var(--btn)':''}">${n}<b>${c}</b>дел</div>`).join('')}</div>
    <div class="dayhead"><button id="pv">‹</button><div class="d">${repDay===t?'Сегодня · ':''}${fmt(repDay)}</div><button id="nx">›</button></div>
    <div class="stats"><div><b style="color:var(--ok)">${d.done.length}</b><small>сделано</small></div>
     <div><b style="color:var(--bad)">${d.due.length}</b><small>не сделано</small></div>
@@ -344,7 +471,7 @@ function rReport(){
    <h3>⏳ Не сделано (срок в этот день)</h3><div class="card">${d.due.length?d.due.map(x=>`<div class="li">${esc(x.title)}</div>`).join(''):'<span class="meta">Нет</span>'}</div>
    <h3>🎯 Для целей</h3><div class="card">${d.log.length?d.log.map(x=>`<div class="li"><div class="meta">${esc(x.g)}</div>${esc(x.t)}</div>`).join(''):'<span class="meta">Записей нет</span>'}</div>
    <h3>📝 Итог дня</h3><div class="card"><textarea id="note" placeholder="Как прошёл день, что вынес, что завтра">${esc(S.notes[repDay]||'')}</textarea></div>`;
-  $('#pv').onclick=()=>shift(-1);$('#nx').onclick=()=>shift(1);
+  bindRep();$('#pv').onclick=()=>shift(-1);$('#nx').onclick=()=>shift(1);
   document.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{repDay=b.dataset.d;render()});
   $('#note').oninput=e=>{S.notes[repDay]=e.target.value;clearTimeout(window._nt);window._nt=setTimeout(save,600)};
 }
@@ -355,7 +482,7 @@ function modal(h){$('#mod').innerHTML=`<div class="modal"><div class="sheet">${h
 function close(){$('#mod').innerHTML=''}
 
 load().then(async()=>{
-  if(CS){try{if(window._nkNew)await cs.set('nk',window._nkNew);else if(!NK){const v=await cs.get('nk');if(v){NK=v;localStorage.setItem('nk',v)}}}catch(e){}}
+  if(CS){try{if(window._nkNew)await cs.set('nk',window._nkNew);else if(!NK){const v=await cs.get('nk');if(v){NK=v;LS.set('nk',v)}}}catch(e){}}
   render();
 });
 </script>
