@@ -59,6 +59,8 @@ label{font-size:13px;color:var(--hint)}
 .dayhead .d{text-align:center;font-weight:600}
 h3{font-size:14px;color:var(--hint);margin:12px 4px 6px;text-transform:uppercase;letter-spacing:.04em}
 .li{padding:6px 0;border-bottom:1px solid var(--sec)}.li:last-child{border:0}
+#toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;z-index:30;opacity:0;transition:opacity .3s;max-width:90%;text-align:center}
+#toast.bad{background:var(--bad)}
 .cal{background:var(--bg);border-radius:12px;padding:8px;margin-bottom:10px}
 .cal .wd,.cal .gr{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;text-align:center}
 .cal .wd span{font-size:11px;color:var(--hint);padding:4px 0}
@@ -179,7 +181,7 @@ function taskCard(x){
 }
 function toggleTask(id){
   const x=S.tasks.find(t=>t.id===id);if(!x)return;
-  if(x.status==='done'){x.status='todo';x.doneAt=null}else{x.status='done';x.doneAt=today();x.doneTime=new Date().toTimeString().slice(0,5)}
+  if(x.status==='done'){x.status='todo';x.doneAt=null;remSet(x)}else{x.status='done';x.doneAt=today();x.doneTime=new Date().toTimeString().slice(0,5);remCancel(x)}
   haptic();save();render();
 }
 function taskForm(id,preset){
@@ -188,7 +190,7 @@ function taskForm(id,preset){
    <label>Что сделать</label><input id="f-t" value="${esc(x.title)}" placeholder="Например: заказать фурнитуру">
    <label>Срок</label><input id="f-d" type="date" value="${x.due||''}">
    <label>Напомнить в (время, нужен срок)</label><input id="f-r" type="time" value="${x.rem||''}">
-   <div class="meta" style="margin:-6px 0 10px">Бот пришлёт напоминание в этот день. Приложение после сохранения закроется, это нормально. Открывайте его кнопкой «📋 Трекер» на клавиатуре бота.</div>
+   <div class="meta" style="margin:-6px 0 10px">Бот пришлёт напоминание сообщением в Телеграм в этот день и час.</div>
    <label>Статус</label><select id="f-s"><option value="todo">Сделать</option><option value="prog">В работе</option><option value="done">Готово</option></select>
    <label>Для какой цели</label><select id="f-g"><option value="">— без цели —</option>${S.goals.map(g=>`<option value="${g.id}">${esc(g.title)}</option>`).join('')}</select>
    <label>Заметка</label><textarea id="f-n">${esc(x.note||'')}</textarea>
@@ -204,24 +206,31 @@ function taskForm(id,preset){
     if(st!=='done')o.doneAt=null;
     const rem=$('#f-r').value,due=$('#f-d').value;
     if(rem&&!due)return alert('Чтобы поставить напоминание, укажите срок (дату).');
-    const remChanged=rem!==(o.rem||'')||due!==(o.due||'')||title!==o.title;
+    const hadRem=!!o.rem;
     Object.assign(o,{title,due,rem,status:st,goal:$('#f-g').value,note:$('#f-n').value.trim()});
     if(!id)S.tasks.push(o);
     save();close();if(tab!=='cal')flt=st;render();
-    if(rem&&due&&st!=='done'&&remChanged)setTimeout(()=>sendRemind(o),400);
+    if(rem&&due&&st!=='done')remSet(o);else if(hadRem)remPush({id:o.id,cancel:1});
   };
-  if(id)$('#rm').onclick=()=>{if(confirm('Удалить дело?')){S.tasks=S.tasks.filter(t=>t.id!==id);save();close();render()}};
+  if(id)$('#rm').onclick=()=>{if(confirm('Удалить дело?')){remCancel(x);S.tasks=S.tasks.filter(t=>t.id!==id);save();close();render()}};
   $('#no').onclick=close;
 }
 
 /* ---------- напоминание боту (через клавиатурную кнопку Телеграма) ---------- */
-function sendRemind(o){
-  const payload=JSON.stringify({t:'remind',id:o.id,title:o.title,when:o.due+'T'+o.rem});
-  if(!tg||!tg.initData&&!tg.initDataUnsigned){alert('Напоминание работает только внутри Телеграма.');return}
-  const u=tg.initDataUnsigned||{};
-  if(u.query_id){alert('Дело сохранено, но напоминание не передано: приложение открыто через меню. Откройте трекер кнопкой «📋 Трекер» на клавиатуре бота и сохраните дело ещё раз.');return}
-  try{tg.sendData(payload)}catch(e){alert('Не удалось передать напоминание боту.')}
+/* ключ канала приходит в адресе кнопки меню бота (?k=...), в коде страницы его нет */
+let NK=localStorage.getItem('nk')||'';
+(function(){const k=new URLSearchParams(location.search).get('k');
+  if(k){NK=k;localStorage.setItem('nk',k);try{history.replaceState(null,'',location.pathname)}catch(e){}
+    window._nkNew=k}})();
+function toast(m,bad){let t=$('#toast');if(!t){t=document.createElement('div');t.id='toast';document.body.appendChild(t)}
+  t.textContent=m;t.className=bad?'bad':'';t.style.opacity=1;clearTimeout(window._tt);window._tt=setTimeout(()=>t.style.opacity=0,3500)}
+function remPush(obj,okMsg){
+  if(!NK){toast('Напоминания не подключены: откройте трекер кнопкой «Трекер» в меню бота',1);return}
+  fetch('https://ntfy.sh/'+NK,{method:'POST',body:JSON.stringify(obj)})
+   .then(r=>{if(!r.ok)throw 0;if(okMsg)toast(okMsg)}).catch(()=>toast('Не удалось передать напоминание. Проверьте интернет.',1));
 }
+function remSet(o){if(o.rem&&o.due&&o.status!=='done')remPush({id:o.id,title:o.title,when:o.due+'T'+o.rem},'🔔 Напомню '+fmt(o.due).split(',')[0]+' в '+o.rem)}
+function remCancel(o){if(o.rem)remPush({id:o.id,cancel:1})}
 
 /* ---------- календарь ---------- */
 let calSel=today(),calY=new Date().getFullYear(),calM=new Date().getMonth();
@@ -345,7 +354,10 @@ function modal(h){$('#mod').innerHTML=`<div class="modal"><div class="sheet">${h
   $('.modal').onclick=e=>{if(e.target.classList.contains('modal'))close()}}
 function close(){$('#mod').innerHTML=''}
 
-load().then(render);
+load().then(async()=>{
+  if(CS){try{if(window._nkNew)await cs.set('nk',window._nkNew);else if(!NK){const v=await cs.get('nk');if(v){NK=v;localStorage.setItem('nk',v)}}}catch(e){}}
+  render();
+});
 </script>
 </body>
 </html>
