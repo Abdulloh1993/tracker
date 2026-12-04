@@ -72,6 +72,8 @@ h3{font-size:14px;color:var(--hint);margin:12px 4px 6px;text-transform:uppercase
 .cal .dots i{width:6px;height:6px;border-radius:50%;background:var(--warn)}
 .cal .dots i.g{background:var(--ok)}.cal .dots i.r{background:var(--bad)}
 .cal .s .dots i{outline:1px solid rgba(255,255,255,.7)}
+.cal .dots i.p{background:transparent;border:1.5px solid var(--warn);width:5px;height:5px}
+.card.ghost{opacity:.6;border:1px dashed var(--hint,#999)}
 .hd{display:flex;gap:5px;margin:8px 0 0 36px}
 .hd i{width:22px;height:8px;border-radius:4px;background:var(--sec)}.hd i.g{background:var(--ok)}
 #hb{position:absolute;right:10px;top:8px;display:flex;gap:4px}
@@ -297,6 +299,17 @@ const MONN=['Январь','Февраль','Март','Апрель','Май','
 let calMode='month';
 const segCal=()=>`<div class="seg">${[['month','Месяц'],['week','Неделя']].map(([k,n])=>`<button class="${calMode===k?'on':''}" onclick="calMode='${k}';render()">${n}</button>`).join('')}</div>`;
 const tasksFor=k=>S.tasks.filter(x=>(x.due===k&&x.status!=='done')||x.doneAt===k).sort((a,b)=>(a.rem||'99')<(b.rem||'99')?-1:1);
+/* будущие повторы (только показ, это не настоящие дела) */
+function ghostMap(){
+  const m={},lim=new Date();lim.setDate(lim.getDate()+400);const L=dkey(lim);
+  S.tasks.forEach(x=>{
+    if(!x.repeat||x.status==='done'||!x.due)return;
+    let n=addRep(x.due,x),c=0;
+    while(n<=L&&(!x.repUntil||n<=x.repUntil)&&c++<400){(m[n]=m[n]||[]).push(x);n=addRep(n,x)}
+  });
+  return m;
+}
+const ghostCard=x=>`<div class="card task ghost"><div class="tt"><div class="n">${esc(x.title)}</div><div class="meta"><span class="tag">🔁 по повтору</span>${x.rem?'⏰ '+x.rem:''}</div></div></div>`;
 function wireTasks(){
   document.querySelectorAll('[data-chk]').forEach(b=>b.onclick=e=>{e.stopPropagation();toggleTask(b.dataset.chk)});
   document.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>taskForm(b.dataset.open));
@@ -305,10 +318,10 @@ function rWeek(){
   const s=WK(new Date(calSel+'T12:00:00')),t=today(),e=new Date(s);e.setDate(e.getDate()+6);
   const days=[];for(let i=0;i<7;i++){const d=new Date(s);d.setDate(s.getDate()+i);days.push(dkey(d))}
   const shift=n=>{const d=new Date(calSel+'T12:00:00');d.setDate(d.getDate()+n);calSel=dkey(d);calY=d.getFullYear();calM=d.getMonth();render()};
-  $('#sub').textContent='План на неделю';
+  $('#sub').textContent='План на неделю';const GM=ghostMap();
   $('#app').innerHTML=segCal()+`<div class="dayhead"><button id="wp">‹</button><div class="d">${s.getDate()} ${MON[s.getMonth()]} – ${e.getDate()} ${MON[e.getMonth()]}</div><button id="wn">›</button></div>`+
    days.map(k=>{const it=tasksFor(k);
-     return `<h3>${k===t?'Сегодня · ':''}${fmt(k)}</h3>`+(it.length?it.map(taskCard).join(''):'<div class="meta" style="padding:0 6px 4px">— дел нет</div>')+`<button class="mini" data-add="${k}">+ дело</button>`}).join('');
+     return `<h3>${k===t?'Сегодня · ':''}${fmt(k)}</h3>`+((it.length||GM[k])?it.map(taskCard).join('')+(GM[k]||[]).map(ghostCard).join(''):'<div class="meta" style="padding:0 6px 4px">— дел нет</div>')+`<button class="mini" data-add="${k}">+ дело</button>`}).join('');
   $('#wp').onclick=()=>shift(-7);$('#wn').onclick=()=>shift(7);
   document.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>taskForm(null,b.dataset.add));
   wireTasks();
@@ -316,7 +329,7 @@ function rWeek(){
 function rCal(){
   $('#ttl').textContent='Календарь';$('#sub').textContent='Ваш план дел по дням';
   if(calMode==='week')return rWeek();
-  const t=today(),first=new Date(calY,calM,1),off=(first.getDay()+6)%7,start=new Date(calY,calM,1-off);
+  const t=today(),first=new Date(calY,calM,1),off=(first.getDay()+6)%7,start=new Date(calY,calM,1-off),GM=ghostMap();
   let cells='';
   for(let i=0;i<42;i++){
     const d=new Date(start);d.setDate(start.getDate()+i);const k=dkey(d);
@@ -324,14 +337,15 @@ function rCal(){
     let dots='';
     pend.slice(0,3).forEach(()=>dots+=`<i class="${k<t?'r':''}"></i>`);
     if(pend.length<3&&dn.length)dots+='<i class="g"></i>';
+    if(pend.length<3&&GM[k])dots+='<i class="p"></i>';
     cells+=`<button class="c ${d.getMonth()!==calM?'o':''} ${k===t?'t':''} ${k===calSel?'s':''}" data-k="${k}">${d.getDate()}<div class="dots">${dots}</div></button>`;
   }
-  const sel=tasksFor(calSel);
+  const sel=tasksFor(calSel),selG=(GM[calSel]||[]).map(ghostCard).join('');
   $('#app').innerHTML=segCal()+
    `<div class="dayhead"><button id="cp">‹</button><div class="d">${MONN[calM]} ${calY}</div><button id="cn">›</button></div>
     <div class="cal"><div class="wd">${['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map(w=>`<span>${w}</span>`).join('')}</div><div class="gr">${cells}</div></div>
     <h3>${calSel===t?'Сегодня · ':''}${fmt(calSel)}</h3>
-    ${sel.length?sel.map(taskCard).join(''):'<div class="empty" style="padding:14px">На этот день дел нет</div>'}
+    ${sel.length?sel.map(taskCard).join(''):(selG?'':'<div class="empty" style="padding:14px">На этот день дел нет</div>')}${selG}
     <button class="btn ghost" id="addd">+ Дело на этот день</button>`;
   $('#cp').onclick=()=>{calM--;if(calM<0){calM=11;calY--}render()};
   $('#cn').onclick=()=>{calM++;if(calM>11){calM=0;calY++}render()};
