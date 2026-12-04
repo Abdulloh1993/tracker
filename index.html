@@ -101,7 +101,7 @@ const fmt=k=>{const d=new Date(k+'T12:00:00');return d.getDate()+' '+MON[d.getMo
 
 /* ---------- хранилище: облако Телеграма, запасной вариант — память браузера ---------- */
 let S={tasks:[],goals:[],notes:{}};
-const CS=tg&&tg.CloudStorage&&tg.initData?tg.CloudStorage:null;
+const CS=tg&&tg.CloudStorage&&tg.platform&&tg.platform!=='unknown'?tg.CloudStorage:null;
 const cs={
   get:k=>new Promise(r=>CS.getItem(k,(e,v)=>r(e?null:v))),
   set:(k,v)=>new Promise(r=>CS.setItem(k,v,(e,ok)=>r(!e))),
@@ -187,6 +187,8 @@ function taskForm(id,preset){
   modal(`<h2>${id?'Дело':'Новое дело'}</h2>
    <label>Что сделать</label><input id="f-t" value="${esc(x.title)}" placeholder="Например: заказать фурнитуру">
    <label>Срок</label><input id="f-d" type="date" value="${x.due||''}">
+   <label>Напомнить в (время, нужен срок)</label><input id="f-r" type="time" value="${x.rem||''}">
+   <div class="meta" style="margin:-6px 0 10px">Бот пришлёт напоминание в этот день. Приложение после сохранения закроется, это нормально. Открывайте его кнопкой «📋 Трекер» на клавиатуре бота.</div>
    <label>Статус</label><select id="f-s"><option value="todo">Сделать</option><option value="prog">В работе</option><option value="done">Готово</option></select>
    <label>Для какой цели</label><select id="f-g"><option value="">— без цели —</option>${S.goals.map(g=>`<option value="${g.id}">${esc(g.title)}</option>`).join('')}</select>
    <label>Заметка</label><textarea id="f-n">${esc(x.note||'')}</textarea>
@@ -200,12 +202,25 @@ function taskForm(id,preset){
     const st=$('#f-s').value;
     if(st==='done'&&o.status!=='done'){o.doneAt=today();o.doneTime=new Date().toTimeString().slice(0,5)}
     if(st!=='done')o.doneAt=null;
-    Object.assign(o,{title,due:$('#f-d').value,status:st,goal:$('#f-g').value,note:$('#f-n').value.trim()});
+    const rem=$('#f-r').value,due=$('#f-d').value;
+    if(rem&&!due)return alert('Чтобы поставить напоминание, укажите срок (дату).');
+    const remChanged=rem!==(o.rem||'')||due!==(o.due||'')||title!==o.title;
+    Object.assign(o,{title,due,rem,status:st,goal:$('#f-g').value,note:$('#f-n').value.trim()});
     if(!id)S.tasks.push(o);
     save();close();if(tab!=='cal')flt=st;render();
+    if(rem&&due&&st!=='done'&&remChanged)setTimeout(()=>sendRemind(o),400);
   };
   if(id)$('#rm').onclick=()=>{if(confirm('Удалить дело?')){S.tasks=S.tasks.filter(t=>t.id!==id);save();close();render()}};
   $('#no').onclick=close;
+}
+
+/* ---------- напоминание боту (через клавиатурную кнопку Телеграма) ---------- */
+function sendRemind(o){
+  const payload=JSON.stringify({t:'remind',id:o.id,title:o.title,when:o.due+'T'+o.rem});
+  if(!tg||!tg.initData&&!tg.initDataUnsigned){alert('Напоминание работает только внутри Телеграма.');return}
+  const u=tg.initDataUnsigned||{};
+  if(u.query_id){alert('Дело сохранено, но напоминание не передано: приложение открыто через меню. Откройте трекер кнопкой «📋 Трекер» на клавиатуре бота и сохраните дело ещё раз.');return}
+  try{tg.sendData(payload)}catch(e){alert('Не удалось передать напоминание боту.')}
 }
 
 /* ---------- календарь ---------- */
