@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Трекер дел</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{
+  --bg:var(--tg-theme-bg-color,#fff);--tx:var(--tg-theme-text-color,#111);
+  --hint:var(--tg-theme-hint-color,#8a8a8e);--btn:var(--tg-theme-button-color,#2481cc);
+  --btx:var(--tg-theme-button-text-color,#fff);--sec:var(--tg-theme-secondary-bg-color,#f2f2f7);
+  --ok:#34a853;--warn:#e8710a;--bad:#d93025;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--sec);color:var(--tx);font:16px/1.4 -apple-system,Segoe UI,Roboto,sans-serif;padding-bottom:84px}
+header{position:sticky;top:0;background:var(--bg);padding:10px 14px 8px;z-index:5;box-shadow:0 1px 0 rgba(0,0,0,.08)}
+h1{font-size:18px;margin:0 0 2px}
+.sub{color:var(--hint);font-size:13px}
+main{padding:12px 12px 0;max-width:720px;margin:0 auto}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--bg);border-top:1px solid rgba(0,0,0,.1);padding-bottom:env(safe-area-inset-bottom);z-index:6}
+nav button{flex:1;border:0;background:none;color:var(--hint);padding:10px 4px 9px;font-size:12px}
+nav button b{display:block;font-size:20px;font-weight:400}
+nav button.on{color:var(--btn)}
+.card{background:var(--bg);border-radius:12px;padding:12px;margin-bottom:10px}
+.seg{display:flex;background:var(--bg);border-radius:10px;padding:3px;margin-bottom:10px}
+.seg button{flex:1;border:0;background:none;color:var(--tx);padding:8px 2px;border-radius:8px;font-size:14px}
+.seg button.on{background:var(--btn);color:var(--btx)}
+.task{display:flex;gap:10px;align-items:flex-start}
+.chk{width:26px;height:26px;border-radius:50%;border:2px solid var(--hint);flex:none;background:none;margin-top:1px;color:#fff;font-size:15px;line-height:1;padding:0}
+.chk.done{background:var(--ok);border-color:var(--ok)}
+.tt{flex:1;min-width:0}
+.tt .n{word-break:break-word}.done-t .n{text-decoration:line-through;color:var(--hint)}
+.meta{font-size:12px;color:var(--hint);margin-top:2px}
+.late{color:var(--bad)}.today{color:var(--warn)}
+.tag{display:inline-block;background:var(--sec);border-radius:6px;padding:1px 7px;margin-right:4px}
+.mini{border:0;background:var(--sec);color:var(--tx);border-radius:8px;padding:5px 9px;font-size:13px;margin:6px 6px 0 0}
+.mini.red{color:var(--bad)}
+.fab{position:fixed;right:16px;bottom:78px;width:56px;height:56px;border-radius:50%;border:0;background:var(--btn);color:var(--btx);font-size:30px;box-shadow:0 3px 10px rgba(0,0,0,.3);z-index:7}
+.empty{text-align:center;color:var(--hint);padding:28px 10px}
+input,textarea,select{width:100%;font:inherit;color:var(--tx);background:var(--sec);border:0;border-radius:10px;padding:11px;margin:4px 0 10px}
+textarea{min-height:70px;resize:vertical}
+label{font-size:13px;color:var(--hint)}
+.btn{width:100%;border:0;background:var(--btn);color:var(--btx);padding:13px;border-radius:12px;font-size:16px}
+.btn.ghost{background:var(--sec);color:var(--tx);margin-top:8px}
+.btn.del{background:none;color:var(--bad)}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:20;display:flex;align-items:flex-end;justify-content:center}
+.sheet{background:var(--bg);width:100%;max-width:720px;max-height:92vh;overflow:auto;border-radius:18px 18px 0 0;padding:16px 16px 28px}
+.sheet h2{margin:0 0 10px;font-size:18px}
+.bar{height:8px;background:var(--sec);border-radius:5px;overflow:hidden;margin:8px 0 4px}
+.bar i{display:block;height:100%;background:var(--ok)}
+.step{display:flex;gap:8px;align-items:center;padding:6px 0}
+.step span{flex:1}.step.d span{text-decoration:line-through;color:var(--hint)}
+.stats{display:flex;gap:8px;margin-bottom:10px}
+.stats div{flex:1;background:var(--bg);border-radius:12px;padding:10px;text-align:center}
+.stats b{display:block;font-size:24px}.stats small{color:var(--hint);font-size:12px}
+.dayhead{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.dayhead button{border:0;background:var(--bg);color:var(--tx);width:42px;height:42px;border-radius:12px;font-size:20px}
+.dayhead .d{text-align:center;font-weight:600}
+h3{font-size:14px;color:var(--hint);margin:12px 4px 6px;text-transform:uppercase;letter-spacing:.04em}
+.li{padding:6px 0;border-bottom:1px solid var(--sec)}.li:last-child{border:0}
+.hist{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px}
+.hist div{flex:none;width:44px;text-align:center;background:var(--bg);border-radius:10px;padding:6px 0;font-size:11px;color:var(--hint)}
+.hist b{display:block;font-size:16px;color:var(--tx)}
+</style>
+</head>
+<body>
+<header><h1 id="ttl">Табло дел</h1><div class="sub" id="sub"></div></header>
+<main id="app"></main>
+<button class="fab" id="fab">+</button>
+<nav>
+  <button data-t="board"><b>📋</b>Дела</button>
+  <button data-t="goals"><b>🎯</b>Цели</button>
+  <button data-t="report"><b>📊</b>Отчёт</button>
+</nav>
+<div id="mod"></div>
+
+<script>
+const tg=window.Telegram&&Telegram.WebApp;
+if(tg){tg.ready();tg.expand();}
+const $=s=>document.querySelector(s);
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const dkey=d=>{d=d||new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const today=()=>dkey();
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const MON=['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
+const DOW=['воскресенье','понедельник','вторник','среда','четверг','пятница','суббота'];
+const fmt=k=>{const d=new Date(k+'T12:00:00');return d.getDate()+' '+MON[d.getMonth()]+', '+DOW[d.getDay()]};
+
+/* ---------- хранилище: облако Телеграма, запасной вариант — память браузера ---------- */
+let S={tasks:[],goals:[],notes:{}};
+const CS=tg&&tg.CloudStorage&&tg.initData?tg.CloudStorage:null;
+const cs={
+  get:k=>new Promise(r=>CS.getItem(k,(e,v)=>r(e?null:v))),
+  set:(k,v)=>new Promise(r=>CS.setItem(k,v,(e,ok)=>r(!e))),
+  del:ks=>new Promise(r=>CS.removeItems(ks,()=>r()))
+};
+async function load(){
+  try{
+    if(CS){
+      const n=parseInt(await cs.get('n')||'0');
+      let s='';for(let i=0;i<n;i++)s+=(await cs.get('d'+i))||'';
+      if(s)S=Object.assign(S,JSON.parse(s));
+      else{const l=localStorage.getItem('tracker');if(l)S=Object.assign(S,JSON.parse(l));}
+    }else{const l=localStorage.getItem('tracker');if(l)S=Object.assign(S,JSON.parse(l));}
+  }catch(e){}
+}
+let saving=false,again=false,prevN=0;
+async function save(){
+  localStorage.setItem('tracker',JSON.stringify(S));
+  if(!CS)return;
+  if(saving){again=true;return}
+  saving=true;
+  try{
+    const s=JSON.stringify(S),parts=[];
+    for(let i=0;i<s.length;i+=3000)parts.push(s.slice(i,i+3000));
+    for(let i=0;i<parts.length;i++)await cs.set('d'+i,parts[i]);
+    await cs.set('n',String(parts.length));
+    if(prevN>parts.length){const ks=[];for(let i=parts.length;i<prevN;i++)ks.push('d'+i);await cs.del(ks)}
+    prevN=parts.length;
+  }catch(e){}
+  saving=false;if(again){again=false;save()}
+}
+
+/* ---------- состояние экрана ---------- */
+let tab='board',flt='todo',repDay=today();
+const haptic=()=>{try{tg.HapticFeedback.impactOccurred('light')}catch(e){}};
+
+function render(){
+  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===tab));
+  $('#fab').style.display=tab==='report'?'none':'block';
+  ({board:rBoard,goals:rGoals,report:rReport})[tab]();
+}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{tab=b.dataset.t;haptic();render();scrollTo(0,0)});
+$('#fab').onclick=()=>tab==='goals'?goalForm():taskForm();
+
+/* ---------- табло дел ---------- */
+function goalName(id){const g=S.goals.find(g=>g.id===id);return g?g.title:''}
+function rBoard(){
+  $('#ttl').textContent='Табло дел';
+  const t=today();
+  const todo=S.tasks.filter(x=>x.status==='todo'),prog=S.tasks.filter(x=>x.status==='prog'),
+        done=S.tasks.filter(x=>x.status==='done'&&x.doneAt===t);
+  const doneAll=S.tasks.filter(x=>x.status==='done');
+  $('#sub').textContent=fmt(t)+' · сегодня сделано: '+done.length;
+  const lists={todo:todo,prog:prog,done:doneAll.sort((a,b)=>(b.doneAt||'').localeCompare(a.doneAt||''))};
+  const sortF=(a,b)=>(a.due||'9')<(b.due||'9')?-1:1;
+  lists.todo.sort(sortF);lists.prog.sort(sortF);
+  const cur=lists[flt];
+  $('#app').innerHTML=
+   `<div class="seg">`+[['todo','Сделать',todo.length],['prog','В работе',prog.length],['done','Готово',doneAll.length]]
+    .map(([k,n,c])=>`<button data-f="${k}" class="${flt===k?'on':''}">${n} · ${c}</button>`).join('')+`</div>`+
+   (cur.length?cur.map(taskCard).join(''):`<div class="empty">${flt==='done'?'Пока ничего не завершено':'Пусто. Нажмите «+», чтобы вписать дело'}</div>`);
+  document.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{flt=b.dataset.f;render()});
+  document.querySelectorAll('[data-chk]').forEach(b=>b.onclick=e=>{e.stopPropagation();toggleTask(b.dataset.chk)});
+  document.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>taskForm(b.dataset.open));
+}
+function taskCard(x){
+  let due='';
+  if(x.due&&x.status!=='done'){const t=today();const c=x.due<t?'late':x.due===t?'today':'';
+    due=`<span class="${c}">${x.due===t?'сегодня':x.due<t?'просрочено · '+fmt(x.due).split(',')[0]:fmt(x.due).split(',')[0]}</span> `}
+  const g=x.goal&&goalName(x.goal)?`<span class="tag">🎯 ${esc(goalName(x.goal))}</span>`:'';
+  const dn=x.status==='done';
+  return `<div class="card task ${dn?'done-t':''}"><button class="chk ${dn?'done':''}" data-chk="${x.id}">${dn?'✓':''}</button>
+   <div class="tt" data-open="${x.id}"><div class="n">${esc(x.title)}</div>
+   <div class="meta">${due}${g}${x.status==='prog'?'<span class="tag">в работе</span>':''}${x.note?esc(x.note.slice(0,60)):''}</div></div></div>`;
+}
+function toggleTask(id){
+  const x=S.tasks.find(t=>t.id===id);if(!x)return;
+  if(x.status==='done'){x.status='todo';x.doneAt=null}else{x.status='done';x.doneAt=today();x.doneTime=new Date().toTimeString().slice(0,5)}
+  haptic();save();render();
+}
+function taskForm(id){
+  const x=id?S.tasks.find(t=>t.id===id):{title:'',status:'todo',due:'',goal:'',note:''};
+  modal(`<h2>${id?'Дело':'Новое дело'}</h2>
+   <label>Что сделать</label><input id="f-t" value="${esc(x.title)}" placeholder="Например: заказать фурнитуру">
+   <label>Срок</label><input id="f-d" type="date" value="${x.due||''}">
+   <label>Статус</label><select id="f-s"><option value="todo">Сделать</option><option value="prog">В работе</option><option value="done">Готово</option></select>
+   <label>Для какой цели</label><select id="f-g"><option value="">— без цели —</option>${S.goals.map(g=>`<option value="${g.id}">${esc(g.title)}</option>`).join('')}</select>
+   <label>Заметка</label><textarea id="f-n">${esc(x.note||'')}</textarea>
+   <button class="btn" id="ok">Сохранить</button>
+   ${id?'<button class="btn del" id="rm">Удалить дело</button>':''}<button class="btn ghost" id="no">Отмена</button>`);
+  $('#f-s').value=x.status;$('#f-g').value=x.goal||'';
+  if(!id)$('#f-t').focus();
+  $('#ok').onclick=()=>{
+    const title=$('#f-t').value.trim();if(!title)return $('#f-t').focus();
+    const o=id?x:{id:uid(),created:today()};
+    const st=$('#f-s').value;
+    if(st==='done'&&o.status!=='done'){o.doneAt=today();o.doneTime=new Date().toTimeString().slice(0,5)}
+    if(st!=='done')o.doneAt=null;
+    Object.assign(o,{title,due:$('#f-d').value,status:st,goal:$('#f-g').value,note:$('#f-n').value.trim()});
+    if(!id)S.tasks.push(o);
+    save();close();flt=st;render();
+  };
+  if(id)$('#rm').onclick=()=>{if(confirm('Удалить дело?')){S.tasks=S.tasks.filter(t=>t.id!==id);save();close();render()}};
+  $('#no').onclick=close;
+}
+
+/* ---------- цели ---------- */
+function gProgress(g){
+  const st=g.steps.length?g.steps.filter(s=>s.done).length/g.steps.length:0;
+  const ts=S.tasks.filter(t=>t.goal===g.id);const tp=ts.length?ts.filter(t=>t.status==='done').length/ts.length:null;
+  return Math.round((tp===null?st:(st+tp)/2)*100);
+}
+function rGoals(){
+  $('#ttl').textContent='Мои цели';$('#sub').textContent='Куда иду и что для этого делаю';
+  $('#app').innerHTML=S.goals.length?S.goals.map(g=>{
+    const p=gProgress(g),last=g.log[g.log.length-1];
+    return `<div class="card" data-g="${g.id}"><b>🎯 ${esc(g.title)}</b>
+     ${g.deadline?`<div class="meta">до ${fmt(g.deadline).split(',')[0]}</div>`:''}
+     <div class="bar"><i style="width:${p}%"></i></div>
+     <div class="meta">${p}% · шагов ${g.steps.filter(s=>s.done).length}/${g.steps.length} · дел ${S.tasks.filter(t=>t.goal===g.id).length}</div>
+     ${last?`<div class="meta">Последнее: ${esc(last.text.slice(0,70))}</div>`:''}</div>`}).join('')
+   :`<div class="empty">Целей пока нет.<br>Нажмите «+» и впишите первую</div>`;
+  document.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>goalView(b.dataset.g));
+}
+function goalForm(id){
+  const g=id?S.goals.find(x=>x.id===id):{title:'',why:'',deadline:''};
+  modal(`<h2>${id?'Цель':'Новая цель'}</h2>
+   <label>Цель</label><input id="g-t" value="${esc(g.title)}" placeholder="Например: 10 заказов в месяц">
+   <label>Зачем она мне</label><textarea id="g-w">${esc(g.why||'')}</textarea>
+   <label>К какому сроку</label><input id="g-d" type="date" value="${g.deadline||''}">
+   <button class="btn" id="ok">Сохранить</button>
+   ${id?'<button class="btn del" id="rm">Удалить цель</button>':''}<button class="btn ghost" id="no">Отмена</button>`);
+  $('#ok').onclick=()=>{
+    const title=$('#g-t').value.trim();if(!title)return $('#g-t').focus();
+    const o=id?g:{id:uid(),steps:[],log:[],created:today()};
+    Object.assign(o,{title,why:$('#g-w').value.trim(),deadline:$('#g-d').value});
+    if(!id)S.goals.push(o);save();close();render();
+  };
+  if(id)$('#rm').onclick=()=>{if(confirm('Удалить цель? Дела останутся, но отвяжутся от неё.')){
+    S.goals=S.goals.filter(x=>x.id!==id);S.tasks.forEach(t=>{if(t.goal===id)t.goal=''});save();close();render()}};
+  $('#no').onclick=close;
+}
+function goalView(id){
+  const g=S.goals.find(x=>x.id===id);if(!g)return;
+  const ts=S.tasks.filter(t=>t.goal===id);
+  modal(`<h2>🎯 ${esc(g.title)}</h2>
+   ${g.why?`<div class="meta" style="margin-bottom:6px">${esc(g.why)}</div>`:''}
+   <div class="bar"><i style="width:${gProgress(g)}%"></i></div><div class="meta">${gProgress(g)}%${g.deadline?' · до '+fmt(g.deadline).split(',')[0]:''}</div>
+   <h3>Шаги к цели</h3>
+   ${g.steps.map(s=>`<div class="step ${s.done?'d':''}"><button class="chk ${s.done?'done':''}" data-s="${s.id}">${s.done?'✓':''}</button><span>${esc(s.text)}</span><button class="mini red" data-ds="${s.id}">×</button></div>`).join('')||'<div class="meta">Шагов нет</div>'}
+   <div style="display:flex;gap:6px;margin-top:8px"><input id="ns" placeholder="Новый шаг" style="margin:0"><button class="mini" id="ans" style="margin:0;padding:0 16px">+</button></div>
+   <h3>Что я делаю для цели</h3>
+   <div style="display:flex;gap:6px"><input id="nl" placeholder="Записать, что сделал сегодня" style="margin:0"><button class="mini" id="anl" style="margin:0;padding:0 16px">+</button></div>
+   ${g.log.slice().reverse().slice(0,15).map(l=>`<div class="li"><div class="meta">${fmt(l.date).split(',')[0]}</div>${esc(l.text)}</div>`).join('')}
+   ${ts.length?`<h3>Дела по цели</h3>`+ts.map(t=>`<div class="li">${t.status==='done'?'✅':'⬜'} ${esc(t.title)}</div>`).join(''):''}
+   <button class="btn ghost" id="ed">Изменить цель</button><button class="btn ghost" id="no">Закрыть</button>`);
+  document.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{const s=g.steps.find(s=>s.id===b.dataset.s);s.done=!s.done;s.doneAt=s.done?today():null;save();goalView(id);render()});
+  document.querySelectorAll('[data-ds]').forEach(b=>b.onclick=()=>{g.steps=g.steps.filter(s=>s.id!==b.dataset.ds);save();goalView(id);render()});
+  $('#ans').onclick=()=>{const v=$('#ns').value.trim();if(!v)return;g.steps.push({id:uid(),text:v,done:false});save();goalView(id);render()};
+  $('#anl').onclick=()=>{const v=$('#nl').value.trim();if(!v)return;g.log.push({date:today(),text:v});save();goalView(id);render()};
+  $('#ed').onclick=()=>goalForm(id);$('#no').onclick=close;
+}
+
+/* ---------- отчёты по дням ---------- */
+function dayData(k){
+  const done=S.tasks.filter(t=>t.doneAt===k);
+  const made=S.tasks.filter(t=>t.created===k&&t.status!=='done');
+  const due=S.tasks.filter(t=>t.due===k&&t.status!=='done');
+  const log=[];S.goals.forEach(g=>{g.log.filter(l=>l.date===k).forEach(l=>log.push({g:g.title,t:l.text}));
+    g.steps.filter(s=>s.doneAt===k).forEach(s=>log.push({g:g.title,t:'Шаг выполнен: '+s.text}))});
+  return {done,due,made,log};
+}
+function rReport(){
+  $('#ttl').textContent='Отчёт по дням';$('#sub').textContent='Что сделано, что нет, что по целям';
+  const d=dayData(repDay),t=today();
+  const hist=[];for(let i=13;i>=0;i--){const dt=new Date();dt.setDate(dt.getDate()-i);const k=dkey(dt);hist.push([k,dayData(k).done.length,dt.getDate()])}
+  const prev=document.createElement('div');
+  const shift=n=>{const dt=new Date(repDay+'T12:00:00');dt.setDate(dt.getDate()+n);repDay=dkey(dt);render()};
+  $('#app').innerHTML=
+   `<div class="hist">${hist.map(([k,c,n])=>`<div data-d="${k}" style="${k===repDay?'outline:2px solid var(--btn)':''}">${n}<b>${c}</b>дел</div>`).join('')}</div>
+   <div class="dayhead"><button id="pv">‹</button><div class="d">${repDay===t?'Сегодня · ':''}${fmt(repDay)}</div><button id="nx">›</button></div>
+   <div class="stats"><div><b style="color:var(--ok)">${d.done.length}</b><small>сделано</small></div>
+    <div><b style="color:var(--bad)">${d.due.length}</b><small>не сделано</small></div>
+    <div><b>${d.log.length}</b><small>по целям</small></div></div>
+   <h3>✅ Сделано</h3><div class="card">${d.done.length?d.done.map(x=>`<div class="li">${esc(x.title)} <span class="meta">${x.doneTime||''}${x.goal&&goalName(x.goal)?' · 🎯 '+esc(goalName(x.goal)):''}</span></div>`).join(''):'<span class="meta">Нет</span>'}</div>
+   <h3>⏳ Не сделано (срок в этот день)</h3><div class="card">${d.due.length?d.due.map(x=>`<div class="li">${esc(x.title)}</div>`).join(''):'<span class="meta">Нет</span>'}</div>
+   <h3>🎯 Для целей</h3><div class="card">${d.log.length?d.log.map(x=>`<div class="li"><div class="meta">${esc(x.g)}</div>${esc(x.t)}</div>`).join(''):'<span class="meta">Записей нет</span>'}</div>
+   <h3>📝 Итог дня</h3><div class="card"><textarea id="note" placeholder="Как прошёл день, что вынес, что завтра">${esc(S.notes[repDay]||'')}</textarea></div>`;
+  $('#pv').onclick=()=>shift(-1);$('#nx').onclick=()=>shift(1);
+  document.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{repDay=b.dataset.d;render()});
+  $('#note').oninput=e=>{S.notes[repDay]=e.target.value;clearTimeout(window._nt);window._nt=setTimeout(save,600)};
+}
+
+/* ---------- окно ---------- */
+function modal(h){$('#mod').innerHTML=`<div class="modal"><div class="sheet">${h}</div></div>`;
+  $('.modal').onclick=e=>{if(e.target.classList.contains('modal'))close()}}
+function close(){$('#mod').innerHTML=''}
+
+load().then(render);
+</script>
+</body>
+</html>
