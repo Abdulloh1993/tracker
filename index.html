@@ -339,6 +339,16 @@ function rWeek(){
   document.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>taskForm(null,b.dataset.add));
   wireTasks();
 }
+/* окно «дела на выбранный день» */
+function dayModal(k){
+  const it=tasksFor(k),g=(ghostMap()[k]||[]);
+  modal(`<h2>${k===today()?'Сегодня · ':''}${fmt(k)}</h2>`+
+    (it.length||g.length?it.map(taskCard).join('')+g.map(ghostCard).join(''):'<div class="empty" style="padding:14px">На этот день дел нет</div>')+
+    `<button class="btn" id="dm-add">+ Дело на этот день</button><button class="btn ghost" id="no">Закрыть</button>`);
+  document.querySelectorAll('#mod [data-chk]').forEach(b=>b.onclick=e=>{e.stopPropagation();toggleTask(b.dataset.chk);dayModal(k)});
+  document.querySelectorAll('#mod [data-open]').forEach(b=>b.onclick=()=>taskForm(b.dataset.open));
+  $('#dm-add').onclick=()=>taskForm(null,k);$('#no').onclick=close;
+}
 function rCal(){
   $('#ttl').textContent='Календарь';$('#sub').textContent='Ваш план дел по дням';
   if(calMode==='week')return rWeek();
@@ -362,7 +372,7 @@ function rCal(){
     <button class="btn ghost" id="addd">+ Дело на этот день</button>`;
   $('#cp').onclick=()=>{calM--;if(calM<0){calM=11;calY--}render()};
   $('#cn').onclick=()=>{calM++;if(calM>11){calM=0;calY++}render()};
-  document.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{calSel=b.dataset.k;const d=new Date(calSel+'T12:00:00');calY=d.getFullYear();calM=d.getMonth();render()});
+  document.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{calSel=b.dataset.k;const d=new Date(calSel+'T12:00:00');calY=d.getFullYear();calM=d.getMonth();render();dayModal(calSel)});
   document.querySelectorAll('[data-chk]').forEach(b=>b.onclick=e=>{e.stopPropagation();toggleTask(b.dataset.chk)});
   document.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>taskForm(b.dataset.open));
   $('#addd').onclick=()=>taskForm(null,calSel);
